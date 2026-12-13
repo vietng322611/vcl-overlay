@@ -23,13 +23,13 @@ export default class FormatHandler {
 	mode: FormatMode = "auto";
 	is1v1 = false;
 
-	// Tournament client resolution and aspect ratio formula:
-	// clientHeight = (res * 2/3) / rows
-	// With full streamable area res = 1080 and rows = 2:
-	// clientHeight = (1080 * 2/3) / 2 = 360px
-	// Top bar = 100px -> Cutoff Y = 100 + 360 = 460px
-	readonly cutoffY = 460; // 100px top + 360px clientHeight
+	// Stack 2 1440x540 clients on the left.
+	// Infos lives in the 480px info column on the right.
 	readonly cutoutTopY = 100;
+	readonly oneVOneClientHeight = 1080 / 2;
+	readonly oneVOneClientWidth = Math.round(
+		this.oneVOneClientHeight * (8 / 3),
+	);
 
 	poolMapInfo: Map<string, PoolMapItem> = new Map();
 	backgroundElement: HTMLElement | null = null;
@@ -190,6 +190,7 @@ export default class FormatHandler {
 
 	applyFormat(is1v1: boolean, label: string) {
 		this.is1v1 = is1v1;
+		document.querySelector("#app")?.classList.toggle("format-1v1", is1v1);
 		this.scoreHandler.set1v1(is1v1);
 		this.updateClipPath();
 		this.updateBadge(is1v1, label);
@@ -211,24 +212,35 @@ export default class FormatHandler {
 	updateClipPath(showMappool?: boolean) {
 		if (!this.backgroundElement) return;
 
-		const isMappoolVisible =
+		const mappoolVisible =
 			showMappool !== undefined
 				? showMappool
 				: (this.mappoolHandler?.showMappool ?? false);
 
-		if (isMappoolVisible) {
-			const bottomY = this.is1v1 ? this.cutoffY : 820;
-			this.backgroundElement.style.clipPath = `polygon(0% 0%, 100% 0%, 100% ${this.cutoutTopY}px, 100% ${this.cutoutTopY}px, 100% ${bottomY}px, 100% ${bottomY}px, 100% 100%, 0% 100%)`;
-			return;
-		}
+		// Info collumn slide out when open mappool
+		document
+			.querySelector("#app")
+			?.classList.toggle("mappool-open", mappoolVisible);
 
-		if (this.is1v1) {
-			// In 1v1, cut out only top clients (clients 0 and 2): from 100px down to cutoffY (460px).
-			// Area between 460px and 820px is covered by #background, seamlessly hiding bottom clients 1 & 3.
-			this.backgroundElement.style.clipPath = `polygon(0% 0%, 100% 0%, 100% ${this.cutoutTopY}px, 0% ${this.cutoutTopY}px, 0% ${this.cutoffY}px, 100% ${this.cutoffY}px, 100% 100%, 0% 100%)`;
-		} else {
-			// In 2v2, cut out all 4 clients (from 100px to 820px).
-			this.backgroundElement.style.clipPath = `polygon(0% 0%, 100% 0%, 100% ${this.cutoutTopY}px, 0% ${this.cutoutTopY}px, 0% 820px, 100% 820px, 100% 100%, 0% 100%)`;
-		}
+		const topY = this.cutoutTopY;
+		// Every state emits the same 8 vertices in the same order, otherwise
+		// clip-path cannot interpolate and the format switch would snap
+		const poly = (pts: [string, string][]) =>
+			`polygon(${pts.map((p) => p.join(" ")).join(", ")})`;
+		const W = "100%";
+		const edgeX =
+			!mappoolVisible && this.is1v1 ? `${this.oneVOneClientWidth}px` : "0%";
+		const innerX = !mappoolVisible && !this.is1v1 ? "0%" : W;
+
+		this.backgroundElement.style.clipPath = poly([
+			[edgeX, "0%"],
+			[W, "0%"],
+			[W, `${topY}px`],
+			[innerX, `${topY}px`],
+			[innerX, "820px"],
+			[W, "820px"],
+			[W, "100%"],
+			[edgeX, "100%"],
+		]);
 	}
 }
